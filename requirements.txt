@@ -5,3 +5,5 @@ sb3-contrib>=2.0.0     # provides MaskablePPO
 gymnasium>=0.28.0
 numpy<2
 pytest>=7.0           # tests
+tqdm                  # optional: train.py --progress bar
+rich                  # optional: train.py --progress bar

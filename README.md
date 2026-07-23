@@ -54,6 +54,9 @@ with per-job processing time `pt_jm`, setup time `st_jm`, and resource requireme
 | §5.1 | Maskable PPO / PPO / A2C / DQN training | `upmsr/train.py` |
 | §6.2 | Evaluation (mean reward, T/U/P) | `upmsr/evaluate.py` |
 | §6.1–6.2 | Hyperparameters / scenario | `upmsr/config.py` |
+| — | Resource-constrained schedule simulator | `upmsr/simulator.py` |
+| — | Metaheuristic baselines (GA, SA) | `upmsr/metaheuristics.py` |
+| — | RL vs GA/SA comparison on makespan | `upmsr/compare.py` |
 
 ## Setup
 

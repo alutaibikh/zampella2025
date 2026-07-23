@@ -57,6 +57,8 @@ def main():
     p.add_argument("--timesteps", type=int, default=5_000_000)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--save", default="models/model.zip", help="path to save the trained model")
+    p.add_argument("--progress", action="store_true",
+                   help="show a progress bar (requires tqdm + rich)")
     args = p.parse_args()
 
     instance_cfg = InstanceConfig(n_jobs=args.jobs, n_machines=args.machines,
@@ -69,7 +71,7 @@ def main():
 
     print(f"Training {args.algo} on UPMSR: {args.jobs} jobs, {args.machines} machines, "
           f"{args.resources} resources, job-slot {args.job_slot}")
-    model.learn(total_timesteps=args.timesteps, progress_bar=True)
+    model.learn(total_timesteps=args.timesteps, progress_bar=args.progress)
 
     import os
     os.makedirs(os.path.dirname(args.save) or ".", exist_ok=True)
