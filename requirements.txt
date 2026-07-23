@@ -1,0 +1,7 @@
+# Single-Agent RL for UPMSR (Zampella et al. 2025).
+# torch (pulled in by stable-baselines3) 2.2.x requires numpy < 2.
+stable-baselines3>=2.0.0
+sb3-contrib>=2.0.0     # provides MaskablePPO
+gymnasium>=0.28.0
+numpy<2
+pytest>=7.0           # tests
