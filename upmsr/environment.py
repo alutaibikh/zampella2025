@@ -34,6 +34,7 @@ from gymnasium import spaces
 
 from .config import InstanceConfig, EnvConfig, RewardConfig
 from .instance import Instance, generate_instance
+from .simulator import simulate
 
 N_FEATURES = 5   # per (job, machine) pair
 
@@ -94,6 +95,19 @@ class UPMSREnv(gym.Env):
         self.n_performed = 0
         self.clock = 0.0
         self.total_setup = 0.0
+
+        # Track the produced schedule (assigned machine + assignment order) so the
+        # optional terminal makespan reward can score it via the simulator.
+        self._assigned_machine = np.full(self.n, -1, dtype=int)
+        self._assign_rank = {}
+
+        # Load-balanced makespan lower bound (ignores resources/sequencing) for normalization.
+        d_min = np.array([
+            (self.inst.processing_times[j, self.inst.eligibility[j]]
+             + self.inst.setup_times[j, self.inst.eligibility[j]]).min()
+            for j in range(self.n)
+        ])
+        self._lb = max(d_min.sum() / self.n_machines, d_min.max())
 
         # counters for shaped penalties
         self._consec_donothing = 0
@@ -171,6 +185,14 @@ class UPMSREnv(gym.Env):
 
         terminated = self._all_done()
         truncated = self.n_steps >= self.env_cfg.max_steps_factor * self.n
+
+        # Optional makespan-alignment: terminal reward -coef * (makespan / lb).
+        if terminated and self.reward_cfg.makespan_coef > 0:
+            priority = np.array([self._assign_rank.get(j, self.n + j) for j in range(self.n)])
+            ms = simulate(self.inst, self._assigned_machine, priority)["makespan"]
+            if np.isfinite(ms) and self._lb > 0:
+                reward += -self.reward_cfg.makespan_coef * (ms / self._lb)
+
         return self._obs(), float(reward), terminated, truncated, self._info()
 
     def _assignment_bonus(self, job: int, machine: int) -> float:
@@ -200,6 +222,8 @@ class UPMSREnv(gym.Env):
         self.machine_alloc[machine] = self.inst.resource_req[job, machine]
         self.resources_available -= self.inst.resource_req[job, machine]
         self.total_setup += setup
+        self._assigned_machine[job] = machine
+        self._assign_rank[job] = self.n_performed
         self.n_performed += 1
 
         # Refill this slot position from the backlog (else leave it empty).

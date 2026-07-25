@@ -152,6 +152,38 @@ def test_do_nothing_no_viable():
     assert r == pytest.approx(0.5)           # correct to wait
 
 
+def test_makespan_reward_term():
+    """With makespan_coef > 0, the total episode reward drops by exactly coef*makespan/lb."""
+    from upmsr.instance import generate_instance
+    inst = generate_instance(InstanceConfig(n_jobs=6, n_machines=3, n_resources=9),
+                             np.random.default_rng(7))
+    coef = 5.0
+
+    def rollout(makespan_coef):
+        env = UPMSREnv(InstanceConfig(n_jobs=6, n_machines=3, n_resources=9),
+                       EnvConfig(job_slot_size=6),
+                       RewardConfig(makespan_coef=makespan_coef),
+                       fixed_instance=inst, seed=0)
+        env.reset(seed=0)
+        total, done = 0.0, False
+        while not done:
+            mask = env.action_masks()
+            nonwait = [a for a in np.where(mask)[0] if a != env.do_nothing]
+            a = int(nonwait[0]) if nonwait else env.do_nothing
+            _, r, term, trunc, _ = env.step(a)
+            total += r
+            done = term or trunc
+        return total, env
+
+    base_total, base_env = rollout(0.0)
+    ms_total, _ = rollout(coef)
+    from upmsr.simulator import simulate
+    priority = np.array([base_env._assign_rank.get(j, 6 + j) for j in range(6)])
+    ms = simulate(inst, base_env._assigned_machine, priority)["makespan"]
+    expected_delta = -coef * ms / base_env._lb
+    assert (ms_total - base_total) == pytest.approx(expected_delta, abs=1e-4)
+
+
 # --------------------------------------------------------------------------- #
 # Mask soundness + resource pool
 # --------------------------------------------------------------------------- #

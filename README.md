@@ -58,6 +58,9 @@ with per-job processing time `pt_jm`, setup time `st_jm`, and resource requireme
 | — | Metaheuristic baselines (GA, SA) | `upmsr/metaheuristics.py` |
 | — | RL vs GA/SA comparison on makespan | `upmsr/compare.py` |
 
+*Note:* the simulator, metaheuristics, comparison, and the `--makespan-coef` reward
+realignment are additions beyond the paper, for validating and improving the RL policy.
+
 ## Setup
 
 ```bash
@@ -81,6 +84,13 @@ python -m upmsr.train --algo dqn   ...
 # Evaluate (mean episode reward + T/U/P vs a random-feasible baseline).
 python -m upmsr.evaluate --model models/maskableppo.zip --algo maskableppo --episodes 50
 
+# Compare against metaheuristics (GA, SA) on makespan.
+python -m upmsr.compare --model models/maskableppo.zip --instances 20
+
+# Reward realignment: mix in a terminal makespan objective (see below).
+python -m upmsr.train --algo maskableppo --makespan-coef 10 --timesteps 5000000 \
+    --save models/maskableppo_ms.zip
+
 # Tests.
 python -m pytest tests/test_zampella.py -q
 ```
@@ -95,6 +105,20 @@ python -m pytest tests/test_zampella.py -q
   typed selection reduces to pool availability in this setting.
 - **Dynamic scheduling** — a fresh random instance is generated each episode (Section 6.2);
   set `randomize_on_reset=False` (or pass a `fixed_instance`) for a static instance.
+
+## Reward realignment (beyond the paper)
+
+The paper's Table-2 reward is a **myopic, per-job** signal (bonuses for the min-total-time /
+min-resource machine *for each job*). It does not encode **makespan**, which is a global,
+temporal property driven by load balancing and resource contention. Empirically, a fully
+trained agent optimizing the shaped reward beats a random baseline but trails GA/SA on
+makespan — because chasing per-job bonuses can concentrate load.
+
+`--makespan-coef C` adds a **terminal reward `−C · (makespan / lb)`** (with `lb` a
+load-balanced lower bound) on top of the Table-2 reward, aligning the policy with makespan
+minimization. Set `C = 0` (default) for the paper's exact reward; `C > 0` to trade some
+shaped-reward behavior for lower makespan. Retrain and re-run `upmsr.compare` to see the
+effect on the RL column.
 
 ## Status
 

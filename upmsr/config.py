@@ -59,6 +59,10 @@ class RewardConfig:
     diff_divisor: float = 4.0            # non-min penalties are -difference / diff_divisor
     excessive_inaction: float = -10.0    # repeated do-nothing while alternatives feasible
     sequential_empty: float = -1.0       # repeated empty job-slot selection
+    # Reward realignment (not in the paper): a terminal reward -makespan_coef * (makespan / lb)
+    # added when the episode completes, to align the policy with makespan minimization.
+    # 0.0 = pure Table-2 shaped reward (paper); > 0 mixes in the makespan objective.
+    makespan_coef: float = 0.0
 
 
 @dataclass
