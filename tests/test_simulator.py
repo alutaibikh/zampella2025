@@ -15,10 +15,16 @@ from upmsr.metaheuristics import GeneticAlgorithm, SimulatedAnnealing
 
 
 def _inst(pt, st, rn, elig, n_resources):
+    """`st` is a per-(job, machine) setup; broadcast across all previous-job rows so the
+    simulator's sequence-dependent setup reduces to a uniform st[j, m] for these tests."""
     pt, st, rn, elig = map(np.array, (pt, st, rn, elig))
-    return Instance(n_jobs=pt.shape[0], n_machines=pt.shape[1], n_resources=n_resources,
+    n, m = pt.shape
+    setup = np.broadcast_to(st.astype(float), (n + 1, n, m)).copy()   # (n+1, n, m)
+    resource_elig = np.ones((n_resources, m), dtype=bool)
+    return Instance(n_jobs=n, n_machines=m, n_resources=n_resources,
                     eligibility=elig, processing_times=pt.astype(float),
-                    setup_times=st.astype(float), resource_req=rn.astype(int))
+                    setup_times=setup, resource_req=rn.astype(int),
+                    resource_eligibility=resource_elig)
 
 
 def test_two_jobs_one_machine_sequential():

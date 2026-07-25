@@ -29,8 +29,11 @@ def test_instance_generation_validity():
     for _ in range(10):
         inst = generate_instance(cfg, rng)
         assert inst.processing_times.shape == (30, 12)
-        assert inst.setup_times.shape == (30, 12)
+        assert inst.setup_times.shape == (31, 30, 12)          # sequence-dependent (n+1, n, m)
         assert inst.resource_req.shape == (30, 12)
+        assert inst.resource_eligibility.shape == (inst.n_resources, 12)
+        # every machine can supply up to rn_max eligible resources (feasibility guarantee)
+        assert (inst.resource_eligibility.sum(axis=0) >= 5).all()
         # every job eligible on >= 1 machine and <= all machines
         counts = inst.eligibility.sum(axis=1)
         assert (counts >= 1).all() and (counts <= 12).all()
@@ -45,6 +48,39 @@ def test_instance_generation_validity():
 def test_resource_formula():
     cfg = InstanceConfig(n_machines=12, rn_low=1, rn_high=5, n_resources=None)
     assert cfg.total_resources() == round(12 * (1 + 5) / 2)  # = 36
+
+
+def test_sequence_dependent_setup_used():
+    """The observation's job total-time uses setup after the machine's LAST job (§4.2)."""
+    inst = _fixed_instance()
+    # Make the setup after job1 differ from the initial setup on machine 0.
+    inst.setup_times[0, 0, 0] = 10.0     # initial -> job0
+    inst.setup_times[2, 0, 0] = 3.0      # job1 -> job0  (row index = prev_job + 1 = 2)
+    env = UPMSREnv(InstanceConfig(n_jobs=2, n_machines=2, n_resources=10),
+                   EnvConfig(job_slot_size=4), fixed_instance=inst, seed=0)
+    env.reset(seed=0)
+    assert env.inst.setup(-1, 0, 0) == pytest.approx(10.0)   # initial
+    env.machine_last_job[0] = 1                              # pretend job1 last ran on m0
+    assert env.inst.setup(1, 0, 0) == pytest.approx(3.0)     # sequence-dependent
+
+
+def test_algorithm1_least_polyvalent():
+    """Allocation prefers resources eligible for the fewest machines."""
+    from upmsr.resources import allocate
+    # 3 resources: r0 eligible for m0 only (polyvalence 1), r1 for m0,m1 (2), r2 for m0,m1,m2 (3).
+    elig = np.array([[True, False, False],
+                     [True, True, False],
+                     [True, True, True]])
+    available = np.ones(3, dtype=bool)
+    poly = elig.sum(axis=1)                                  # [1, 2, 3]
+    picked = allocate(machine=0, amount_needed=1, resource_eligibility=elig,
+                      available=available, polyvalence=poly)
+    assert picked == [0]                                     # least-polyvalent (r0) chosen first
+    # need 2 on machine 0 -> the two least-polyvalent eligible: r0, r1
+    picked2 = allocate(0, 2, elig, available, poly)
+    assert picked2 == [0, 1]
+    # machine 2 only r2 is eligible; asking for 2 is infeasible
+    assert allocate(2, 2, elig, available, poly) is None
 
 
 # --------------------------------------------------------------------------- #
@@ -79,11 +115,15 @@ def test_masked_rollout_completes(n, m):
 def _fixed_instance():
     """job0 eligible on m0,m1 (m0 is min-time AND min-resource); job1 eligible on m0 only."""
     pt = np.array([[10.0, 20.0], [10.0, 10.0]])
-    st = np.array([[10.0, 10.0], [10.0, 10.0]])
     rn = np.array([[1, 3], [2, 2]])
     elig = np.array([[True, True], [True, False]])
-    return Instance(n_jobs=2, n_machines=2, n_resources=10,
-                    eligibility=elig, processing_times=pt, setup_times=st, resource_req=rn)
+    # Sequence-dependent setup (n+1, n, m); machines start idle so only the initial row
+    # (index 0) is exercised. Set every row to 10 for a uniform setup of 10.
+    setup = np.full((3, 2, 2), 10.0)
+    resource_elig = np.ones((10, 2), dtype=bool)   # all resources eligible for both machines
+    return Instance(n_jobs=2, n_machines=2, n_resources=10, eligibility=elig,
+                    processing_times=pt, setup_times=setup, resource_req=rn,
+                    resource_eligibility=resource_elig)
 
 
 def _env_fixed():
@@ -203,13 +243,12 @@ def test_action_mask_soundness():
 def test_resource_pool_consume_release():
     env = _env_fixed()
     env.job_slot = [0, None, None, None]
-    env.resources_available = 10
-    before = env.resources_available
+    before = int(env.resource_available.sum())
     env.step(0 * env.n_machines + 0)         # assign job0 -> m0 (rn=1)
-    assert env.resources_available == before - 1
+    assert int(env.resource_available.sum()) == before - 1
     # advance time until the machine frees and releases its resource
     for _ in range(50):
         if env.machine_remaining[0] == 0:
             break
         env._advance_time()
-    assert env.resources_available == before
+    assert int(env.resource_available.sum()) == before

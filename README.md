@@ -51,6 +51,7 @@ with per-job processing time `pt_jm`, setup time `st_jm`, and resource requireme
 |---|---|---|
 | §6.1 | Instance generator | `upmsr/instance.py` |
 | §4.1–4.4, Table 2 | Gymnasium env: job-slot, resources, reward | `upmsr/environment.py` |
+| §4.3, Algorithm 1 | Greedy least-polyvalent resource allocation | `upmsr/resources.py` |
 | §5.1 | Maskable PPO / PPO / A2C / DQN training | `upmsr/train.py` |
 | §6.2 | Evaluation (mean reward, T/U/P) | `upmsr/evaluate.py` |
 | §6.1–6.2 | Hyperparameters / scenario | `upmsr/config.py` |
@@ -97,14 +98,32 @@ python -m pytest tests/test_zampella.py -q
 
 ## Faithfulness notes
 
+This implementation follows the paper's described method as closely as possible:
+
 - **Reward** implements every row of Table 2; the "excessive inaction" (`−10`) and
   "sequential empty slot" (`−1`) correctives trigger after `inaction_limit` repeats.
-- **Setup times** are modeled as job-machine `st_jm` (matching the Section 6.1 generation);
-  the Section 3 sequence-dependent `st_{ji,jj,m}` is a documented generalization.
-- **Resources** use the count-based pool of the experiments; Algorithm 1's least-polyvalent
-  typed selection reduces to pool availability in this setting.
+- **Sequence-dependent setup times** `s_{i,j,m}` (Section 3) — the setup of a job depends
+  on the machine's previous job; used in the observation (`pt + s_{jn,jm}`, Section 4.2),
+  the min-total-time reward bonus, and the assignment duration.
+- **Algorithm 1 resource allocation** (Section 4.3) — resources are individual (employees)
+  with machine eligibility, allocated **least-polyvalent-first**; the observation's `AR_m`
+  is the count of available resources eligible for machine `m`.
+- **Machine eligibility** `U(20,60)%` of machines per job (Section 6.1).
 - **Dynamic scheduling** — a fresh random instance is generated each episode (Section 6.2);
   set `randomize_on_reset=False` (or pass a `fixed_instance`) for a static instance.
+
+### Documented assumptions (underspecified in the paper)
+- **Resource-machine eligibility** generation is not specified; each `(resource, machine)`
+  pair is eligible with probability `resource_machine_prob` (default 0.5), guaranteeing every
+  machine can supply up to `rn_max`.
+- **PPO hyperparameters** are not specified; Stable-Baselines3 defaults are used (the paper
+  notes policy structure had minimal impact and uses an MLP).
+
+### Extensions beyond the paper (off by default)
+- `--makespan-coef` adds a terminal makespan objective (see below) — set to `0` for the
+  paper's exact reward.
+- The simulator, GA/SA baselines, and `upmsr.compare` are added for validation; the paper
+  has no metaheuristic experiment.
 
 ## Reward realignment (beyond the paper)
 

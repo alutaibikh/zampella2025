@@ -30,6 +30,9 @@ class InstanceConfig:
     # Total resources r_R = m_M * (rn_min + rn_max) / 2  (eq. 16). Override to pin a value
     # (the paper used 34 for the 30x12 scenario); None => computed from the formula.
     n_resources: int = None
+    # Probability a given resource is eligible to operate a given machine (Algorithm 1,
+    # Section 4.3). The paper does not specify this; 0.5 is a documented assumption.
+    resource_machine_prob: float = 0.5
 
     def total_resources(self) -> int:
         if self.n_resources is not None:
